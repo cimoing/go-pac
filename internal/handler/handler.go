@@ -31,8 +31,25 @@ func (h *Handler) GeneratePAC(w http.ResponseWriter, r *http.Request) {
 	// 解析请求参数
 	query := r.URL.Query()
 
+	// 从路径中提取配置名称（/pac/{configName} 或 /pac/{configName}/...）
+	pathConfigName := ""
+	if strings.HasPrefix(r.URL.Path, "/pac/") {
+		pathConfigName = strings.TrimPrefix(r.URL.Path, "/pac/")
+		pathConfigName = strings.Trim(pathConfigName, "/")
+		if decoded, err := url.PathUnescape(pathConfigName); err == nil && decoded != "" {
+			pathConfigName = decoded
+		}
+		// 如果路径中包含额外的段，只取第一个
+		if idx := strings.Index(pathConfigName, "/"); idx != -1 {
+			pathConfigName = pathConfigName[:idx]
+		}
+	}
+
 	// 获取配置名称
 	configName := query.Get("config")
+	if configName == "" {
+		configName = pathConfigName
+	}
 	if configName == "" {
 		configName = "default"
 	}
@@ -75,7 +92,14 @@ func (h *Handler) GeneratePAC(w http.ResponseWriter, r *http.Request) {
 	pacContent := h.pacGenerator.Generate(proxy, whitelist, blacklist)
 
 	// 设置响应头
+	filename := configName
+	if filename == "" {
+		filename = "default"
+	}
+	escapedFilename := url.PathEscape(filename + ".pac")
+
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", escapedFilename))
 	w.Header().Set("Cache-Control", "no-cache")
 
 	// 返回PAC内容
@@ -119,4 +143,3 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }
-

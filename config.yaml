@@ -11,31 +11,10 @@
     - "ads.com"
     - ".ad"
 
-# 办公网络配置
-- name: office
-  proxy: "PROXY proxy.company.com:8080"
-  whitelist:
-    - "company.com"
-    - ".internal"
-  blacklist:
-    - "social.com"
-    - "entertainment.com"
-
-# 仅黑名单配置
-- name: adblock
-  proxy: "PROXY 127.0.0.1:8118"
-  whitelist: []
-  blacklist:
-    - ".ad"
-    - "ads.com"
-    - "advertising.com"
-    - "tracking.com"
-
 # 仅白名单配置
 - name: dev
   proxy: "SOCKS5 127.0.0.1:1080"
   whitelist:
-    - "github.com"
     - "geosite:cnblogs"
-    - ".edu"
-  blacklist: []
+  blacklist:
+    - "geosite:google"

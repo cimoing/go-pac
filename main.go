@@ -7,12 +7,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"go-pac/internal/config"
+	"go-pac/internal/geosite"
 	"go-pac/internal/handler"
 	"go-pac/internal/pac"
-	"go-pac/internal/geosite"
 )
 
 //go:embed assets/dlc.dat
@@ -35,7 +36,7 @@ func main() {
 	}
 
 	port := flag.String("port", "8080", "服务监听端口")
-	configFile := flag.String("config", "config.yaml", "配置文件路径")
+	configFile := flag.String("config", defaultConfigPath(), "配置文件路径")
 	flag.Parse()
 
 	// 加载配置
@@ -54,6 +55,7 @@ func main() {
 	// 设置路由
 	mux := http.NewServeMux()
 	mux.HandleFunc("/pac", h.GeneratePAC)
+	mux.HandleFunc("/pac/", h.GeneratePAC)
 	mux.HandleFunc("/health", h.Health)
 
 	log.Printf("服务启动在端口 %s", *port)
@@ -109,7 +111,7 @@ func runGeositeCommand() {
 
 // runPacCommand 运行 pac 命令
 func runPacCommand() {
-	configFlag := flag.String("config", "config.yaml", "配置文件路径")
+	configFlag := flag.String("config", defaultConfigPath(), "配置文件路径")
 	nameFlag := flag.String("name", "", "配置名称（可选，如果只有一个配置则自动使用）")
 	flag.CommandLine.Parse(os.Args[2:]) // 跳过第一个参数（命令名）
 
@@ -158,3 +160,9 @@ func runPacCommand() {
 	fmt.Print(pacContent)
 }
 
+func defaultConfigPath() string {
+	if wd, err := os.Getwd(); err == nil {
+		return filepath.Join(wd, "config.yaml")
+	}
+	return "config.yaml"
+}
