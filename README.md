@@ -26,16 +26,6 @@ go mod download
 
 项目会直接使用 `assets/dlc.dat` 文件并嵌入到二进制中。
 
-**使用 Makefile（推荐）：**
-```bash
-make build
-```
-
-**使用批处理脚本（Windows）：**
-```bash
-build.bat
-```
-
 **直接构建：**
 ```bash
 go build -o go-pac.exe .
