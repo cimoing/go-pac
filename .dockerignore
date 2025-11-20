@@ -1,0 +1,12 @@
+.git
+.github
+bin
+dist
+tmp
+*.log
+*.pac
+.DS_Store
+README.md
+docs
+assets/dlc.dat
+
