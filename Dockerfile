@@ -11,6 +11,9 @@ RUN go mod download
 
 COPY . .
 
+# 使用 download.go 工具下载 dlc.dat 文件
+RUN go run tools/download.go
+
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags "-s -w" -o /out/go-pac .
 

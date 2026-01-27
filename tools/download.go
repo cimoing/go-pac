@@ -14,7 +14,7 @@ import (
 
 const (
 	datURL      = "https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat"
-	datFilePath = "internal/geosite/embedded/dlc.dat"
+	datFilePath = "assets/dlc.dat"
 )
 
 func main() {
