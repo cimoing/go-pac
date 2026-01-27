@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"go-pac/internal/config"
 	"go-pac/internal/pac"
@@ -149,18 +150,25 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 // WakeOnLAN 唤醒局域网设备接口
 // 支持通过 IP 或 MAC 地址唤醒设备
 // 参数:
-//   - mac: MAC 地址（格式: XX:XX:XX:XX:XX:XX 或 XX-XX-XX-XX-XX-XX）
+//   - mac: MAC 地址（格式: XX:XX:XX:XX:XX:XX、XX-XX-XX-XX-XX-XX 或 XX.XX.XX.XX.XX.XX）
 //   - ip: IP 地址（如果提供 IP，会尝试从 ARP 表获取 MAC 地址）
 //   - broadcast: 广播地址（可选，默认为 255.255.255.255）
 //   - port: 端口号（可选，默认为 9）
+//   - count: 发送次数（可选，默认为 1）
+//   - interval: 发送间隔，单位秒（可选，默认为 1.0）
+//   - interface: 网络接口名称（可选）
 func (h *Handler) WakeOnLAN(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	
 	// 获取参数
 	macAddress := strings.TrimSpace(query.Get("mac"))
 	ipAddress := strings.TrimSpace(query.Get("ip"))
+	targetIP := strings.TrimSpace(query.Get("target")) // 目标 IP（可以是广播地址或具体 IP）
 	broadcastIP := strings.TrimSpace(query.Get("broadcast"))
 	portStr := strings.TrimSpace(query.Get("port"))
+	countStr := strings.TrimSpace(query.Get("count"))
+	intervalStr := strings.TrimSpace(query.Get("interval"))
+	interfaceName := strings.TrimSpace(query.Get("interface"))
 
 	// 验证参数：必须提供 mac 或 ip 之一
 	if macAddress == "" && ipAddress == "" {
@@ -186,6 +194,15 @@ func (h *Handler) WakeOnLAN(w http.ResponseWriter, r *http.Request) {
 		log.Printf("从 IP %s 获取到 MAC 地址: %s", ipAddress, macAddress)
 	}
 
+	// 确定目标 IP（优先使用 target，其次 broadcast，最后使用默认广播地址）
+	target := targetIP
+	if target == "" {
+		target = broadcastIP
+	}
+	if target == "" {
+		target = "255.255.255.255"
+	}
+
 	// 解析端口号
 	port := 9 // 默认端口
 	if portStr != "" {
@@ -197,8 +214,41 @@ func (h *Handler) WakeOnLAN(w http.ResponseWriter, r *http.Request) {
 		port = p
 	}
 
+	// 解析发送次数
+	count := 1
+	if countStr != "" {
+		c, err := strconv.Atoi(countStr)
+		if err != nil || c < 1 {
+			http.Error(w, fmt.Sprintf("无效的发送次数: %s (必须 >= 1)", countStr), http.StatusBadRequest)
+			return
+		}
+		count = c
+	}
+
+	// 解析发送间隔
+	interval := time.Second
+	if intervalStr != "" {
+		intervalSeconds, err := strconv.ParseFloat(intervalStr, 64)
+		if err != nil || intervalSeconds < 0 {
+			http.Error(w, fmt.Sprintf("无效的发送间隔: %s (必须 >= 0)", intervalStr), http.StatusBadRequest)
+			return
+		}
+		interval = time.Duration(intervalSeconds * float64(time.Second))
+	}
+
+	// 构建选项
+	opts := wol.Options{
+		MACAddress: macAddress,
+		TargetIP:   target,
+		Port:       port,
+		Interface:  interfaceName,
+		Count:       count,
+		Interval:   interval,
+		Timeout:    5 * time.Second,
+	}
+
 	// 发送 WOL 魔术包
-	err := wol.WakeOnLAN(macAddress, broadcastIP, port)
+	err := wol.WakeOnLANWithOptions(opts)
 	if err != nil {
 		response := map[string]interface{}{
 			"success": false,
@@ -217,16 +267,23 @@ func (h *Handler) WakeOnLAN(w http.ResponseWriter, r *http.Request) {
 	// 成功响应
 	response := map[string]interface{}{
 		"success": true,
-		"message": "Wake-on-LAN 魔术包已发送",
+		"message": fmt.Sprintf("Wake-on-LAN 魔术包已发送 (%d 次)", count),
 		"mac":     macAddress,
 	}
 	if ipAddress != "" {
 		response["ip"] = ipAddress
 	}
-	if broadcastIP != "" {
-		response["broadcast"] = broadcastIP
+	if target != "255.255.255.255" {
+		response["target"] = target
 	}
 	response["port"] = port
+	response["count"] = count
+	if interval > 0 {
+		response["interval"] = interval.Seconds()
+	}
+	if interfaceName != "" {
+		response["interface"] = interfaceName
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
