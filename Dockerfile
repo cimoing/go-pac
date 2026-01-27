@@ -18,9 +18,6 @@ RUN go mod download
 
 COPY . .
 
-# 使用 download.go 工具下载 dlc.dat 文件
-RUN go run tools/download.go
-
 # 根据目标架构交叉编译
 # TARGETOS 和 TARGETARCH 由 Docker buildx 自动提供
 # 如果 TARGETARCH 未设置（使用传统 docker build），则使用当前架构
