@@ -57,9 +57,11 @@ func main() {
 	mux.HandleFunc("/pac", h.GeneratePAC)
 	mux.HandleFunc("/pac/", h.GeneratePAC)
 	mux.HandleFunc("/health", h.Health)
+	mux.HandleFunc("/wol", h.WakeOnLAN)
 
 	log.Printf("服务启动在端口 %s", *port)
 	log.Printf("PAC文件访问地址: http://localhost:%s/pac", *port)
+	log.Printf("Wake-on-LAN接口: http://localhost:%s/wol?mac=XX:XX:XX:XX:XX:XX 或 ?ip=X.X.X.X", *port)
 	if err := http.ListenAndServe(":"+*port, mux); err != nil {
 		log.Fatal(err)
 	}

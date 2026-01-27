@@ -6,10 +6,12 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"go-pac/internal/config"
 	"go-pac/internal/pac"
+	"go-pac/internal/wol"
 )
 
 // Handler HTTP请求处理器
@@ -139,6 +141,92 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 		"status":  "ok",
 		"configs": configs,
 	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
+}
+
+// WakeOnLAN 唤醒局域网设备接口
+// 支持通过 IP 或 MAC 地址唤醒设备
+// 参数:
+//   - mac: MAC 地址（格式: XX:XX:XX:XX:XX:XX 或 XX-XX-XX-XX-XX-XX）
+//   - ip: IP 地址（如果提供 IP，会尝试从 ARP 表获取 MAC 地址）
+//   - broadcast: 广播地址（可选，默认为 255.255.255.255）
+//   - port: 端口号（可选，默认为 9）
+func (h *Handler) WakeOnLAN(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	
+	// 获取参数
+	macAddress := strings.TrimSpace(query.Get("mac"))
+	ipAddress := strings.TrimSpace(query.Get("ip"))
+	broadcastIP := strings.TrimSpace(query.Get("broadcast"))
+	portStr := strings.TrimSpace(query.Get("port"))
+
+	// 验证参数：必须提供 mac 或 ip 之一
+	if macAddress == "" && ipAddress == "" {
+		http.Error(w, "必须提供 mac 或 ip 参数", http.StatusBadRequest)
+		return
+	}
+
+	// 如果提供了 IP 但没有 MAC，尝试从 ARP 表获取 MAC 地址
+	if macAddress == "" && ipAddress != "" {
+		mac, err := wol.GetMACFromIP(ipAddress)
+		if err != nil {
+			response := map[string]interface{}{
+				"success": false,
+				"error":   fmt.Sprintf("无法从 IP 地址获取 MAC 地址: %v", err),
+				"tip":     "请直接提供 MAC 地址，或确保设备在 ARP 表中",
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(response)
+			return
+		}
+		macAddress = mac
+		log.Printf("从 IP %s 获取到 MAC 地址: %s", ipAddress, macAddress)
+	}
+
+	// 解析端口号
+	port := 9 // 默认端口
+	if portStr != "" {
+		p, err := strconv.Atoi(portStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("无效的端口号: %s", portStr), http.StatusBadRequest)
+			return
+		}
+		port = p
+	}
+
+	// 发送 WOL 魔术包
+	err := wol.WakeOnLAN(macAddress, broadcastIP, port)
+	if err != nil {
+		response := map[string]interface{}{
+			"success": false,
+			"error":   err.Error(),
+			"mac":     macAddress,
+		}
+		if ipAddress != "" {
+			response["ip"] = ipAddress
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(response)
+		return
+	}
+
+	// 成功响应
+	response := map[string]interface{}{
+		"success": true,
+		"message": "Wake-on-LAN 魔术包已发送",
+		"mac":     macAddress,
+	}
+	if ipAddress != "" {
+		response["ip"] = ipAddress
+	}
+	if broadcastIP != "" {
+		response["broadcast"] = broadcastIP
+	}
+	response["port"] = port
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
